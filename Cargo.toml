@@ -3,7 +3,7 @@ name = "xmip-core-transport-can-bus"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-transport-can-bus"
+repository = "https://github.com/xmip-io/xmip-core-transport-can-bus"
 description = "CAN bus transport: one classical CAN frame is one Stream, the identifier beside it; SocketCAN on Linux, a loopback bus everywhere for the protocols above it. A xmip-core-transport technology."
 publish.workspace = true
 
