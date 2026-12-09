@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+// A frame read off a bus is a Party's bytes: every sum and every index on
+// them is checked (learn-rust-design.md rule 13).
+#![warn(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 //! Streams that arrive as CAN frames. One classical CAN frame is one Stream:
 //! up to eight data bytes, with the identifier beside them.
@@ -107,8 +110,9 @@ impl Frame {
     }
 }
 
+/// A node on one bus, sending under one identifier.
 #[cfg(feature = "default")]
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct CanTransport {
     bus: Arc<dyn Bus>,
     receive_timeout: Duration,
@@ -191,7 +195,7 @@ impl Transport for CanTransport {
         let named = Target::under(Self::SCHEMES, target).map_or(target, |named| named.path());
         let id = match named.rsplit('/').next() {
             Some(hex) if hex.starts_with("0x") => prefixed_number(hex)
-                .map_err(|_| protocol_error(format!("{hex} is not a CAN identifier")))?,
+                .map_err(|why| protocol_error(format!("{hex} is not a CAN identifier: {why}")))?,
             _ => self.id,
         };
         let extended = self.extended || id > 0x7ff;
@@ -223,7 +227,10 @@ impl CanTransport {
     pub(crate) fn on(bus: Arc<dyn Bus>, settings: &Read) -> Result<Self> {
         // A Receive Location reads no identifier: it hears every frame.
         let id = settings.optional_integer("id").unwrap_or_default();
-        let id = u32::try_from(id).map_err(|_| protocol_error("an identifier over 29 bits"))?;
+        // The conversion's error says no more than that it is out of range.
+        let Ok(id) = u32::try_from(id) else {
+            return Err(protocol_error(format!("an identifier over 29 bits: {id}")));
+        };
         Ok(Self::new(bus, id))
     }
 
@@ -250,7 +257,7 @@ impl CanTransport {
 #[cfg(feature = "default")]
 impl transport::loopback::Loopback for CanTransport {
     fn arrival_identity(&self) -> transport::ArrivalIdentity {
-        transport::ArrivalIdentity::Named(&[context::property::CAN_IDENTIFIER])
+        transport::ArrivalIdentity::Named(&[CAN_IDENTIFIER])
     }
 
     /// The bus the frames went on. Nothing waits: the round is in order, and
@@ -270,13 +277,12 @@ impl transport::loopback::Loopback for CanTransport {
             far: None,
             ..self.clone()
         };
-        let name = transport.bus.name().to_string();
         Ok(Box::new(Held::new(self.target(), move || {
             let first = transport
                 .receive_frame()?
                 .ok_or_else(|| protocol_error("nothing came over the bus"))?;
             let rest = transport.timing_out_after(Duration::ZERO);
-            let origin = first.origin(&name);
+            let origin = first.origin(rest.bus.name());
             let identifier = format!("{:#x}", first.id);
             let mut bytes = first.data;
             while let Some(frame) = rest.receive_frame()? {
