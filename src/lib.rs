@@ -316,19 +316,19 @@ mod tests {
     /// that feature on.
     #[test]
     fn can_bus_declares_its_settings_and_reads_through_them() {
-        use xcore::settings::Given;
-        let on = |side, given: &[(String, Given)]| {
-            let read = CanTransport::SETTINGS.read(side, given).expect("read");
+        use xcore::settings::{Given, given};
+        let on = |side, settings: &[(String, Given)]| {
+            let read = CanTransport::SETTINGS.read(side, settings).expect("read");
             let built = CanTransport::on(simulated("vcan0"), &read).expect("built");
             built.finished(&read, side)
         };
-        assert_eq!(CanTransport::SETTINGS.problems(), Vec::<String>::new());
-        let given = [("id".to_string(), Given::Integer(0x18fe_f100))];
-        let sending = on(Applies::Send, &given);
+        CanTransport::SETTINGS.assert_sound();
+        let settings = [("id".to_string(), Given::Integer(0x18fe_f100))];
+        let sending = on(Applies::Send, &settings);
         assert_eq!(sending.id, 0x18fe_f100);
         assert!(sending.extended);
-        let given = [("timeout".to_string(), Given::Text("50ms".to_string()))];
-        let receiving = on(Applies::Receive, &given);
+        let settings = [given("timeout", "50ms")];
+        let receiving = on(Applies::Receive, &settings);
         assert_eq!(receiving.receive_timeout, Duration::from_millis(50));
         let Err(refused) = CanTransport::open("vcan0", Applies::Send, &[]) else {
             panic!("id is required on a Send Location");
