@@ -141,6 +141,14 @@ impl Bus for SocketCan {
 ///
 /// # Errors
 /// An interface the kernel will not open.
+#[cfg_attr(
+    not(all(feature = "socketcan", target_os = "linux")),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "the kernel's bus, the socketcan feature's on Linux, can refuse to open; the \
+                  signature is one for every build"
+    )
+)]
 pub fn open_bus(address: &str) -> Result<Arc<dyn Bus>> {
     let bus: Arc<dyn Bus> = cfg_select! {
         all(feature = "socketcan", target_os = "linux") => Arc::new(SocketCan::open(address)?),
