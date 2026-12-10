@@ -6,6 +6,7 @@
 //! `socketcan` feature, is the Linux kernel bus. [`open_bus`] is the one way
 //! from a Location's address to either.
 
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -33,6 +34,14 @@ pub trait Bus: Send + Sync {
     fn transmit(&self, frame: &Frame) -> Result<()>;
 }
 
+/// A bus by its name, which is all a bus says of itself: so every transport
+/// holding one, this crate's and those riding on it, derives its `Debug`.
+impl fmt::Debug for dyn Bus {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("Bus").field(&self.name()).finish()
+    }
+}
+
 /// A node on the SDK's broadcast medium is a bus: it hears what the other
 /// nodes transmit, never its own frames, and a frame nobody else is there to
 /// hear is not acknowledged. It replaced this crate's own in-process bus on
@@ -53,6 +62,7 @@ impl Bus for Node<Frame> {
 
 /// The Linux kernel bus, `can0` and its kind.
 #[cfg(all(feature = "socketcan", target_os = "linux"))]
+#[derive(Debug)]
 pub struct SocketCan {
     interface: String,
     socket: socketcan::CanSocket,
@@ -110,7 +120,9 @@ impl Bus for SocketCan {
             )
         } else {
             socketcan::Id::Standard(
-                socketcan::StandardId::new(u16::try_from(frame.id).unwrap_or(u16::MAX))
+                u16::try_from(frame.id)
+                    .ok()
+                    .and_then(socketcan::StandardId::new)
                     .ok_or_else(|| protocol_error("an identifier wider than 11 bits"))?,
             )
         };
@@ -129,6 +141,14 @@ impl Bus for SocketCan {
 ///
 /// # Errors
 /// An interface the kernel will not open.
+#[cfg_attr(
+    not(all(feature = "socketcan", target_os = "linux")),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "the kernel's bus, the socketcan feature's on Linux, can refuse to open; the \
+                  signature is one for every build"
+    )
+)]
 pub fn open_bus(address: &str) -> Result<Arc<dyn Bus>> {
     let bus: Arc<dyn Bus> = cfg_select! {
         all(feature = "socketcan", target_os = "linux") => Arc::new(SocketCan::open(address)?),

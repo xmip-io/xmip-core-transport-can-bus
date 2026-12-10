@@ -17,7 +17,7 @@ use crate::Bus;
 /// One loopback session: the near node and the far node on one simulated
 /// bus. A session is two nodes because the in-process bus, like a real one,
 /// does not hand a node its own frames.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Session {
     /// The node the near end transmits from.
     pub near: Arc<dyn Bus>,
